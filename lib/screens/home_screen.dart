@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'nutrition_screen.dart';
 import 'exercise_screen.dart';
 import 'health_screen.dart';
@@ -6,7 +7,7 @@ import 'profile_screen.dart';
 import 'cooking_screen.dart';
 import 'live_screen.dart';
 import 'cost_analysis_screen.dart';
-import '../widgets/liquid_glass.dart'; // still needed for LiquidGlassNavBar
+import '../widgets/liquid_glass.dart';
 import '../widgets/theme_customizer_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -46,24 +47,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBody: true,
-      body: Stack(
-        children: [
-          Positioned.fill(child: _widgetOptions.elementAt(_selectedIndex)),
-          Positioned(
-            right: 16,
-            bottom: 94,
-            child: SafeArea(
-              child: FloatingActionButton.small(
-                heroTag: 'theme-customizer-fab',
-                onPressed: _openThemeCustomizer,
-                child: const Icon(Icons.palette_rounded),
-              ),
+    final tabBody = Stack(
+      children: [
+        Positioned.fill(child: _widgetOptions.elementAt(_selectedIndex)),
+        Positioned(
+          right: 16,
+          bottom: 94,
+          child: SafeArea(
+            child: FloatingActionButton.small(
+              heroTag: 'theme-customizer-fab',
+              onPressed: _openThemeCustomizer,
+              child: const Icon(Icons.palette_rounded),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+
+    return Scaffold(
+      extendBody: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      body: tabBody,
       bottomNavigationBar: LiquidGlassNavBar(
         currentIndex: _selectedIndex,
         onTap: _onItemTapped,
