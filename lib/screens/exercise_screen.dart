@@ -1,8 +1,14 @@
 import 'dart:async';
+import 'dart:ui_web' as ui_web;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:web/web.dart' as web;
+import 'package:webview_flutter/webview_flutter.dart';
 import '../providers/exercise_provider.dart';
-import '../providers/user_provider.dart';
+import 'exercise_coach_screen.dart';
+import '../widgets/beautified_tab_heading.dart';
+import '../widgets/liquid_glass.dart';
 
 class ExerciseModule extends StatefulWidget {
   @override
@@ -12,19 +18,40 @@ class ExerciseModule extends StatefulWidget {
 class _ExerciseModuleState extends State<ExerciseModule> {
   Map<int, Timer?> _timers = {};
   Map<int, int> _remainingTime = {};
+  final Set<String> _registeredWebViewTypes = <String>{};
+  static const Map<String, String> _exerciseVideos = {
+    'Push-ups': 'IODxDxX7oi4',
+    'Squats': 'aclHkVaku9U',
+    'Jumping Jacks': '2W4ZNSwoW_4',
+  };
 
   @override
   void initState() {
     super.initState();
     final provider = Provider.of<ExerciseProvider>(context, listen: false);
     for (int i = 0; i < provider.exercises.length; i++) {
-      _remainingTime[i] = provider.exercises[i].duration * 60; // seconds
+      _remainingTime[i] = provider.exercises[i].duration * 60;
     }
   }
 
-  void _startTimer(int index) {
+  Future<void> _startTimer(int index) async {
     final provider = Provider.of<ExerciseProvider>(context, listen: false);
     if (_timers[index] != null) return;
+    final exercise = provider.exercises[index];
+    final videoId = _exerciseVideos[exercise.name] ?? 'Fh7dMxZC4w4';
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExerciseCoachScreen(
+          exerciseName: exercise.name,
+          youtubeUrl: 'https://www.youtube.com/embed/$videoId',
+        ),
+      ),
+    );
+
+    if (!mounted || _timers[index] != null) return;
+
     _timers[index] = Timer.periodic(Duration(seconds: 1), (timer) {
       setState(() {
         if (_remainingTime[index]! > 0) {
@@ -46,12 +73,67 @@ class _ExerciseModuleState extends State<ExerciseModule> {
       _timers[index]?.cancel();
       _timers[index] = null;
     });
+    _timers.values.forEach((timer) => timer?.cancel());
   }
 
   String _formatTime(int seconds) {
-    int min = seconds ~/ 60;
-    int sec = seconds % 60;
-    return '${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
+    int minutes = seconds ~/ 60;
+    int secs = seconds % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+
+  Widget _buildVideoWidget(String videoId) {
+    if (kIsWeb) {
+      return _buildWebVideoWidget(videoId);
+    }
+
+    if (!kIsWeb) {
+      return Container(
+        height: 180,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: Colors.black,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: WebViewWidget(
+            controller: WebViewController()
+              ..setJavaScriptMode(JavaScriptMode.unrestricted)
+              ..loadRequest(
+                Uri.parse('https://www.youtube.com/embed/$videoId?autoplay=0&modestbranding=1&rel=0'),
+              ),
+          ),
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildWebVideoWidget(String videoId) {
+    final viewType = 'exercise-youtube-$videoId';
+
+    if (!_registeredWebViewTypes.contains(viewType)) {
+      ui_web.platformViewRegistry.registerViewFactory(viewType, (int _) {
+        final iframe = web.HTMLIFrameElement()
+          ..src = 'https://www.youtube.com/embed/$videoId?autoplay=0&modestbranding=1&rel=0'
+          ..style.border = '0'
+          ..style.width = '100%'
+          ..style.height = '100%'
+          ..allowFullscreen = true;
+        return iframe;
+      });
+      _registeredWebViewTypes.add(viewType);
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: HtmlElementView(viewType: viewType),
+      ),
+    );
   }
 
   @override
@@ -60,68 +142,99 @@ class _ExerciseModuleState extends State<ExerciseModule> {
     super.dispose();
   }
 
+
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<ExerciseProvider>(context);
-
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text('🏋️ Exercise Module'),
-        backgroundColor: Colors.blue[700],
-      ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Colors.blue[100]!, Colors.purple[100]!],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
+        title: const BeautifiedTabHeading(
+          title: 'Exercise Module',
+          icon: Icons.fitness_center,
         ),
+      ),
+      body: LiquidGlassBackground(
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: ListView.builder(
-            itemCount: provider.exercises.length,
-            itemBuilder: (context, index) {
+          padding: const EdgeInsets.fromLTRB(12, 76, 12, 2),
+            child: SingleChildScrollView(
+              child: Column(
+                children: List.generate(provider.exercises.length, (index) {
               final exercise = provider.exercises[index];
-              bool isRunning = _timers[index] != null;
-              return Card(
-                margin: EdgeInsets.symmetric(vertical: 10),
+              final isRunning = _timers[index] != null;
+              final videoId = _exerciseVideos[exercise.name] ?? 'Fh7dMxZC4w4';
+
+              return LiquidGlassCard(
+                tint: const Color(0xFFCDE7FF),
+                margin: const EdgeInsets.symmetric(vertical: 2),
                 child: Padding(
-                  padding: const EdgeInsets.all(16.0),
+                  padding: const EdgeInsets.all(3),
                   child: Column(
                     children: [
-                      ListTile(
-                        leading: Icon(Icons.fitness_center, color: Colors.blue),
-                        title: Text(exercise.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                        subtitle: Text('${exercise.description}\nDuration: ${exercise.duration} min', style: TextStyle(color: Colors.grey[700])),
-                      ),
-                      if (isRunning)
-                        Text(
-                          'Time Left: ${_formatTime(_remainingTime[index]!)}',
-                          style: TextStyle(fontSize: 20, color: Colors.red),
-                        ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                      child: Row(
                         children: [
-                          if (!isRunning)
-                            ElevatedButton(
-                              onPressed: () => _startTimer(index),
-                              child: Text('Start'),
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+                          const Icon(Icons.fitness_center, color: Color(0xFFE3EEFF), size: 16),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  exercise.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                Text(
+                                  'Duration: ${exercise.duration} min',
+                                  style: const TextStyle(color: Color(0xDDECF1FF), fontSize: 10),
+                                ),
+                              ],
                             ),
-                          SizedBox(width: 10),
-                          ElevatedButton(
-                            onPressed: isRunning ? null : () => _completeExercise(index),
-                            child: Text('Done'),
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(height: 3),
+                    _buildVideoWidget(videoId),
+                    const SizedBox(height: 2),
+                    if (isRunning)
+                      Text(
+                        'Time Left: ${_formatTime(_remainingTime[index]!)}',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFFFD6D6)),
+                      ),
+                    const SizedBox(height: 2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (!isRunning)
+                          SizedBox(
+                            height: 28,
+                            child: ElevatedButton(
+                              onPressed: () => _startTimer(index),
+                              child: const Text('Start Coach', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        const SizedBox(width: 4),
+                        SizedBox(
+                          height: 28,
+                          child: ElevatedButton(
+                            onPressed: isRunning ? null : () => _completeExercise(index),
+                            child: const Text('Mark Done', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                          ),
+                        ),
+                      ],
+                    ),
                     ],
                   ),
                 ),
               );
-            },
+              }),
+            ),
           ),
         ),
       ),
